@@ -1,57 +1,79 @@
-use std::{process::Command, str::FromStr};
+use std::{collections::BTreeMap, fmt::Display, process::Command};
 
 use anyhow::Context;
 use clap::Parser;
 
 #[derive(Parser)]
 struct Args {
+    /// Get this original base.
     #[arg(long, value_name = "FROM")]
     from_base: String,
+    /// Re-tag to this base.
     #[arg(long, value_name = "TO")]
     to_base: String,
 
-    #[arg(long, value_name = "TAGS,...")]
-    tags: CommaSeparatedTags,
-
+    /// Suffix to add to tag, such as this: `tag-suffix`.
     #[arg(long, value_name = "SUFFIX")]
     tag_suffix: String,
+
+    /// Space separated image tags.
+    #[arg(required = true)]
+    tags: Vec<String>,
 }
 
-#[derive(Debug, Clone)]
-struct CommaSeparatedTags(Vec<String>);
+struct DuplicatedTags<'a>(Vec<&'a str>);
 
-impl FromStr for CommaSeparatedTags {
-    type Err = anyhow::Error;
+impl<'a> DuplicatedTags<'a> {
+    pub fn find_in(collection: &'a [impl AsRef<str>]) -> Option<Self> {
+        let mut unique: BTreeMap<&str, u32> = BTreeMap::new();
+        collection.iter().for_each(|tag| {
+            unique
+                .entry(tag.as_ref())
+                .and_modify(|count| *count += 1)
+                .or_insert(0);
+        });
+        let dupes: Vec<_> = unique
+            .into_iter()
+            .filter_map(|(tag, count)| (count > 0).then_some(tag))
+            .collect();
+        if !dupes.is_empty() {
+            Some(Self(dupes))
+        } else {
+            None
+        }
+    }
+}
 
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        s.split(',')
-            .map(|s| {
-                if s.is_empty() {
-                    Err(anyhow::anyhow!("Can't have empty tag"))
-                } else {
-                    Ok(s.to_owned())
-                }
-            })
-            .collect::<anyhow::Result<Vec<String>>>()
-            .and_then(|tags| {
-                if !tags.is_empty() {
-                    Ok(tags)
-                } else {
-                    Err(anyhow::anyhow!("No tags listed"))
-                }
-            })
-            .map(Self)
+impl Display for DuplicatedTags<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self(tags) = self;
+        let mut tags = tags.iter();
+        let Some(first) = tags.next() else {
+            return Ok(());
+        };
+        write!(f, "{first}")?;
+        tags.try_for_each(|tag| write!(f, ", {tag}"))
     }
 }
 
 fn main() -> anyhow::Result<()> {
-    let Args {
+    let args = Args::parse();
+    if let Some(duplicates) = DuplicatedTags::find_in(&args.tags) {
+        return Err(anyhow::anyhow!(
+            "The followins tags appear more than once: {duplicates}"
+        ));
+    }
+
+    run(args)
+}
+fn run(
+    Args {
         from_base,
         to_base,
-        tags: CommaSeparatedTags(tags),
         tag_suffix,
-    } = Args::parse();
-
+        tags,
+    }: Args,
+) -> anyhow::Result<()> {
     let images: Vec<(String, String)> = tags
         .iter()
         .map(|tag| {
