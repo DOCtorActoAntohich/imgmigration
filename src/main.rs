@@ -125,7 +125,7 @@ fn pull_image(image: &str) -> anyhow::Result<()> {
 }
 
 fn retag_image(from: &str, to: &str) -> anyhow::Result<()> {
-    println!("Re-tagging image\n\tfrom: {from}\n\tto: {to}");
+    println!("Re-tagging image\n\tfrom: {from}\n\tto:   {to}");
 
     let outputs = Command::new("docker")
         .arg("tag")
