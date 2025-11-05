@@ -63,21 +63,21 @@ fn main() -> anyhow::Result<()> {
     let total = images.len();
 
     images.iter().enumerate().try_for_each(|(i, (from, _))| {
-        println!("Pulling {i}/{total}");
+        println!("Pulling {i}/{total}", i = i + 1);
         pull_image(from)
     })?;
     images.iter().enumerate().try_for_each(|(i, (from, to))| {
-        println!("Tagging {i}/{total}");
+        println!("Tagging {i}/{total}", i = i + 1);
         retag_image(from, to)
     })?;
 
     images.iter().enumerate().try_for_each(|(i, (_, to))| {
-        println!("Pushing {i}/{total}");
+        println!("Pushing {i}/{total}", i = i + 1);
         push_image(to)
     })?;
 
     images.iter().enumerate().try_for_each(|(i, (from, to))| {
-        println!("Clearing {i}/{total}");
+        println!("Clearing {i}/{total}", i = i + 1);
         clear_image(from)?;
         clear_image(to)?;
         Ok::<(), anyhow::Error>(())
